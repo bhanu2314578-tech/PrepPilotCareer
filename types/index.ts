@@ -29,10 +29,22 @@ export interface Profile {
   weeklyStudyTargetHours: number;
   weekStartDay: 0 | 1; // 0 Sunday, 1 Monday
   timezone: string;
+  timeFormat: 12 | 24;
+  activeHours: {
+    preset: 'early' | 'standard' | 'workday' | 'nightowl' | 'full' | 'custom';
+    weekdayStart: number; // minutes from midnight
+    weekdayEnd: number;
+    weekendStart: number;
+    weekendEnd: number;
+  };
   notificationPreferences: {
     dailyRevisionReminder: boolean;
     mockInterviewReminders: boolean;
     dailyReviewPrompt: boolean;
+    browserNotifications: boolean;
+    sound: boolean;
+    dailyStudyReminder: boolean;
+    dailyStudyReminderTime: string; // HH:mm
   };
 }
 
@@ -208,17 +220,50 @@ export type ActivityCategoryId =
   | 'personal'
   | 'break';
 
+export type ReminderOffset = 'none' | 'at_start' | '5' | '10' | '15' | '30';
+
 export interface DayActivity {
   id: string;
   date: string; // yyyy-MM-dd
   title: string;
+  description?: string;
   categoryId: ActivityCategoryId;
   startMinutes: number; // minutes from midnight
   durationMinutes: number;
   completed: boolean;
   actualMinutes: number; // recorded study time
-  recurring?: 'none' | 'weekday' | 'weekend' | 'daily';
+  recurring?: 'none' | 'weekday' | 'weekend' | 'daily' | 'weekly';
+  weekdays?: number[]; // for 'weekly': 0-6 (Sun-Sat)
   linkedTopicId?: string | null;
+  reminder?: ReminderOffset;
+  priority?: Priority;
+}
+
+export interface PlannerSession {
+  id: string;
+  date: string; // yyyy-MM-dd
+  title: string;
+  description?: string;
+  trackId: TrackId;
+  topicId?: string | null;
+  startMinutes: number;
+  durationMinutes: number;
+  priority: Priority;
+  completed: boolean;
+  actualMinutes: number;
+  reminder?: ReminderOffset;
+  rescheduledFrom?: string | null; // yyyy-MM-dd when moved by scheduler
+  categoryId?: ActivityCategoryId;
+}
+
+export interface UnscheduledTask {
+  id: string;
+  title: string;
+  trackId: TrackId;
+  priority: Priority;
+  estimatedMinutes: number;
+  done: boolean;
+  createdAt: string;
 }
 
 export interface DailyReview {
@@ -237,6 +282,8 @@ export interface FocusSession {
   minutes: number;
   linkedTopicId?: string | null;
   label: string;
+  linkedActivityId?: string | null;
+  linkedSessionId?: string | null;
 }
 
 export interface RoadmapDay {
@@ -263,6 +310,26 @@ export interface PlannerSession {
   actualMinutes: number;
 }
 
+export type NotificationKind =
+  | 'upcoming_session'
+  | 'interview'
+  | 'mock_interview'
+  | 'daily_study'
+  | 'missed_session'
+  | 'session_completed'
+  | 'daily_review';
+
+export interface AppNotification {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  date: string; // yyyy-MM-dd
+  time: string; // HH:mm
+  read: boolean;
+  href?: string;
+}
+
 export interface AppState {
   version: number;
   profile: Profile;
@@ -280,4 +347,6 @@ export interface AppState {
   roadmap: RoadmapDay[];
   roadmapAnchorDate: string; // yyyy-MM-dd day 1
   plannerSessions: PlannerSession[];
+  unscheduledTasks: UnscheduledTask[];
+  notifications: AppNotification[];
 }
