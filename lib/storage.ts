@@ -12,7 +12,46 @@ export function validateState(value: unknown): AppState | null {
   if (!isRecord(value)) return null;
   if (typeof value.profile !== 'object' || value.profile === null) return null;
   if (!Array.isArray(value.topics)) return null;
-  return value as unknown as AppState;
+  return migrateState(value as unknown as AppState);
+}
+
+// Fill fields added after the first release so older saved data stays readable.
+function migrateState(s: AppState): AppState {
+  const seed = buildSeedState();
+  const p = s.profile as unknown as Record<string, unknown>;
+  const prefs = (p.notificationPreferences && typeof p.notificationPreferences === 'object'
+    ? p.notificationPreferences
+    : {}) as Record<string, unknown>;
+  const ah = (p.activeHours && typeof p.activeHours === 'object' ? p.activeHours : {}) as Record<string, unknown>;
+  const profile: AppState['profile'] = {
+    ...seed.profile,
+    ...s.profile,
+    timeFormat: p.timeFormat === 24 ? 24 : 12,
+    activeHours: { ...seed.profile.activeHours, ...ah },
+    notificationPreferences: { ...seed.profile.notificationPreferences, ...prefs },
+  };
+  return {
+    ...seed,
+    ...s,
+    profile,
+    activities: (s.activities || []).map((a) => ({
+      ...a,
+      reminder: a.reminder ?? 'none',
+      recurring: a.recurring ?? 'none',
+    })),
+    plannerSessions: (s.plannerSessions || []).map((ps) => ({
+      ...ps,
+      reminder: ps.reminder ?? 'none',
+      rescheduledFrom: ps.rescheduledFrom ?? null,
+    })),
+    focusSessions: (s.focusSessions || []).map((f) => ({
+      ...f,
+      linkedActivityId: f.linkedActivityId ?? null,
+      linkedSessionId: f.linkedSessionId ?? null,
+    })),
+    unscheduledTasks: s.unscheduledTasks || [],
+    notifications: s.notifications || [],
+  };
 }
 
 export function loadState(): AppState | null {

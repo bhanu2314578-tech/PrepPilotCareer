@@ -2,7 +2,8 @@ import { create } from 'zustand';
 import type {
   AppState, Topic, CodingQuestion, Project, Interview, MockInterview, Note,
   RevisionItem, DayActivity, PlannerSession, FocusSession, RoadmapDay,
-  DailyReview, Profile, TrackAllocation, MasteryLevel,
+  DailyReview, Profile, TrackAllocation, MasteryLevel, UnscheduledTask,
+  AppNotification, NotificationKind,
 } from '@/types';
 import { buildSeedState, LEARNING_CHECKLIST } from '@/data/seed';
 import { loadState, saveState, clearStoredState, DATA_VERSION } from '@/lib/storage';
@@ -92,6 +93,17 @@ interface Actions {
   updatePlannerSession: (id: string, p: Partial<PlannerSession>) => void;
   deletePlannerSession: (id: string) => void;
   togglePlannerSessionCompleted: (id: string) => void;
+
+  addUnscheduledTask: (t?: Partial<UnscheduledTask>) => void;
+  updateUnscheduledTask: (id: string, p: Partial<UnscheduledTask>) => void;
+  deleteUnscheduledTask: (id: string) => void;
+  toggleUnscheduledTask: (id: string) => void;
+  scheduleUnscheduledTask: (taskId: string, date: string, startMinutes: number) => void;
+
+  addNotification: (n: Omit<AppNotification, 'id' | 'read'>) => void;
+  markNotificationRead: (id: string) => void;
+  markAllNotificationsRead: () => void;
+  clearNotifications: () => void;
 
   addFocusSession: (f: Omit<FocusSession, 'id'>) => void;
 
@@ -400,7 +412,7 @@ export const useStore = create<Store>((set, get) => ({
     const item: DayActivity = {
       id: uid(), date: todayStr(), title: 'New activity', categoryId: 'personal',
       startMinutes: 18 * 60, durationMinutes: 60, completed: false, actualMinutes: 0,
-      recurring: 'none', linkedTopicId: null, ...a,
+      recurring: 'none', linkedTopicId: null, reminder: 'none', ...a,
     };
     const n = { ...s, activities: [...s.activities, item] };
     saveState(n); return n;
@@ -440,7 +452,7 @@ export const useStore = create<Store>((set, get) => ({
     const item: PlannerSession = {
       id: uid(), date: todayStr(), title: 'Study session', trackId: 'aiml', topicId: null,
       startMinutes: 21 * 60 + 30, durationMinutes: 45, priority: 'medium',
-      completed: false, actualMinutes: 0, ...ps,
+      completed: false, actualMinutes: 0, reminder: 'none', rescheduledFrom: null, ...ps,
     };
     const n = { ...s, plannerSessions: [...s.plannerSessions, item] };
     saveState(n); return n;
@@ -466,7 +478,80 @@ export const useStore = create<Store>((set, get) => ({
   }),
 
   addFocusSession: (f) => set((s) => {
-    const n = { ...s, focusSessions: [...s.focusSessions, { ...f, id: uid() }] };
+    // Duplicate guard: an activity/session link records the session once
+    const linkedActivityId = f.linkedActivityId ?? null;
+    const linkedSessionId = f.linkedSessionId ?? null;
+    if (linkedActivityId || linkedSessionId) {
+      const exists = s.focusSessions.some((fs) =>
+        (linkedActivityId && fs.linkedActivityId === linkedActivityId) ||
+        (linkedSessionId && fs.linkedSessionId === linkedSessionId));
+      if (exists) return s;
+    }
+    const n = { ...s, focusSessions: [...s.focusSessions, { ...f, linkedActivityId, linkedSessionId, id: uid() }] };
+    saveState(n); return n;
+  }),
+
+  addUnscheduledTask: (t) => set((s) => {
+    const item: UnscheduledTask = {
+      id: uid(), title: 'New task', trackId: 'aiml', priority: 'medium',
+      estimatedMinutes: 45, done: false, createdAt: new Date().toISOString(), ...t,
+    };
+    const n = { ...s, unscheduledTasks: [item, ...s.unscheduledTasks] };
+    saveState(n); return n;
+  }),
+  updateUnscheduledTask: (id, p) => set((s) => {
+    const n = {
+      ...s,
+      unscheduledTasks: s.unscheduledTasks.map((t) => (t.id === id ? { ...t, ...p } : t)),
+    };
+    saveState(n); return n;
+  }),
+  deleteUnscheduledTask: (id) => set((s) => {
+    const n = { ...s, unscheduledTasks: s.unscheduledTasks.filter((t) => t.id !== id) };
+    saveState(n); return n;
+  }),
+  toggleUnscheduledTask: (id) => set((s) => {
+    const n = {
+      ...s,
+      unscheduledTasks: s.unscheduledTasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)),
+    };
+    saveState(n); return n;
+  }),
+  scheduleUnscheduledTask: (taskId, date, startMinutes) => set((s) => {
+    const task = s.unscheduledTasks.find((t) => t.id === taskId);
+    if (!task) return s;
+    const item: PlannerSession = {
+      id: uid(), date, title: task.title, trackId: task.trackId, topicId: null,
+      startMinutes, durationMinutes: task.estimatedMinutes, priority: task.priority,
+      completed: false, actualMinutes: 0, reminder: 'none', rescheduledFrom: null,
+    };
+    const n = {
+      ...s,
+      plannerSessions: [...s.plannerSessions, item],
+      unscheduledTasks: s.unscheduledTasks.filter((t) => t.id !== taskId),
+    };
+    saveState(n); return n;
+  }),
+
+  addNotification: (n) => set((s) => {
+    const item: AppNotification = { ...n, id: uid(), read: false };
+    const next = { ...s, notifications: [item, ...s.notifications].slice(0, 100) };
+    saveState(next);
+    return next;
+  }),
+  markNotificationRead: (id) => set((s) => {
+    const n = {
+      ...s,
+      notifications: s.notifications.map((nt) => (nt.id === id ? { ...nt, read: true } : nt)),
+    };
+    saveState(n); return n;
+  }),
+  markAllNotificationsRead: () => set((s) => {
+    const n = { ...s, notifications: s.notifications.map((nt) => ({ ...nt, read: true })) };
+    saveState(n); return n;
+  }),
+  clearNotifications: () => set((s) => {
+    const n = { ...s, notifications: [] };
     saveState(n); return n;
   }),
 

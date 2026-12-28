@@ -17,6 +17,23 @@ export const CATEGORY_META: Record<ActivityCategoryId, { label: string; color: s
   break: { label: 'Break', color: '#adb5bd' },
 };
 
+const EXTRA_CATEGORY_META: Record<string, { label: string; color: string }> = {
+  deep_learning: { label: 'Deep Learning', color: '#e8590c' },
+  genai: { label: 'GenAI / LLM', color: '#0ca678' },
+  mock_interview: { label: 'Mock Interview', color: '#d6336c' },
+  aptitude: { label: 'Aptitude & Core Subjects', color: '#f59f00' },
+  career: { label: 'Career & Applications', color: '#4c6ef5' },
+};
+
+export function categoryMeta(id: string): { label: string; color: string } {
+  return EXTRA_CATEGORY_META[id] ?? CATEGORY_META[id as ActivityCategoryId] ?? { label: id, color: '#64748b' };
+}
+
+export const ALL_CATEGORIES: { id: ActivityCategoryId; label: string; color: string }[] = [
+  ...Object.entries(CATEGORY_META).map(([id, m]) => ({ id: id as ActivityCategoryId, label: m.label, color: m.color })),
+  ...Object.entries(EXTRA_CATEGORY_META).map(([id, m]) => ({ id: id as ActivityCategoryId, label: m.label, color: m.color })),
+];
+
 export const TRACK_META: Record<TrackId, { label: string; color: string }> = {
   aiml: { label: 'AI/ML Engineer', color: '#7c6ff0' },
   python: { label: 'Python / Automation', color: '#22b8cf' },

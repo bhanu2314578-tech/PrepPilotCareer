@@ -372,7 +372,7 @@ export function buildSeedActivities(): DayActivity[] {
   const a = (id: string, title: string, categoryId: DayActivity['categoryId'],
     start: number, dur: number, recurring: DayActivity['recurring']): DayActivity => ({
     id, date: today, title, categoryId, startMinutes: start, durationMinutes: dur,
-    completed: false, actualMinutes: 0, recurring, linkedTopicId: null,
+    completed: false, actualMinutes: 0, recurring, linkedTopicId: null, reminder: 'none',
   });
   return [
     a('act-1', 'Professional work', 'work', 10 * 60, 9 * 60, 'weekday'),
@@ -526,10 +526,22 @@ export function buildSeedState(): AppState {
       weeklyStudyTargetHours: 15,
       weekStartDay: 1,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      timeFormat: 12,
+      activeHours: {
+        preset: 'standard',
+        weekdayStart: 6 * 60,
+        weekdayEnd: 23 * 60,
+        weekendStart: 8 * 60,
+        weekendEnd: 23 * 60,
+      },
       notificationPreferences: {
         dailyRevisionReminder: true,
         mockInterviewReminders: true,
         dailyReviewPrompt: true,
+        browserNotifications: false,
+        sound: true,
+        dailyStudyReminder: true,
+        dailyStudyReminderTime: '21:30',
       },
     },
     allocations: SEED_ALLOCATIONS,
@@ -546,5 +558,10 @@ export function buildSeedState(): AppState {
     roadmap: buildSeedRoadmap(),
     roadmapAnchorDate: new Date().toISOString().slice(0, 10),
     plannerSessions: buildSeedPlannerSessions(),
+    unscheduledTasks: [
+      { id: 'ut-1', title: 'Practise 3 SQL join problems', trackId: 'python', priority: 'medium', estimatedMinutes: 45, done: false, createdAt: new Date().toISOString() },
+      { id: 'ut-2', title: 'Read RAG architecture notes', trackId: 'aiml', priority: 'high', estimatedMinutes: 30, done: false, createdAt: new Date().toISOString() },
+    ],
+    notifications: [],
   };
 }

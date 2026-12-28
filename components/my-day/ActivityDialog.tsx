@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog';
@@ -11,15 +11,18 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Plus, Pencil, Trash2, CalendarClock, ClipboardCheck } from 'lucide-react';
-import { useStore, uid } from '@/store/useStore';
-import { CATEGORY_META } from '@/components/shared';
-import type { ActivityCategoryId, DayActivity } from '@/types';
+import { Pencil, Trash2, CalendarClock, ClipboardCheck } from 'lucide-react';
+import { useStore } from '@/store/useStore';
+import { categoryMeta } from '@/components/shared';
+import { ALL_CATEGORIES } from '@/components/shared';
+import { TimePicker } from '@/components/schedule/TimePicker';
+import type { ActivityCategoryId, DayActivity, ReminderOffset } from '@/types';
 import { cn } from '@/lib/utils';
-import { validateSession, timeToMinutes } from '@/lib/scheduling';
-import { minutesToTime, todayStr, fmtMinutes } from '@/lib/analytics';
+import { validateSession } from '@/lib/scheduling';
+import { minutesToTime, fmtMinutes } from '@/lib/analytics';
+import { REMINDER_LABELS, activityOccursOn } from '@/lib/time';
 
-const CATEGORY_KEYS = Object.keys(CATEGORY_META) as ActivityCategoryId[];
+const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export function ActivityDialog({
   activity, date, trigger,
@@ -34,26 +37,31 @@ export function ActivityDialog({
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(activity?.title ?? '');
   const [categoryId, setCategoryId] = useState<ActivityCategoryId>(activity?.categoryId ?? 'aiml');
-  const [startTime, setStartTime] = useState(
-    minutesToTime(activity?.startMinutes ?? 21 * 60 + 30)
-  );
+  const [startMinutes, setStartMinutes] = useState(activity?.startMinutes ?? 21 * 60 + 30);
   const [duration, setDuration] = useState(String(activity?.durationMinutes ?? 45));
   const [recurring, setRecurring] = useState<DayActivity['recurring']>(activity?.recurring ?? 'none');
+  const [weekdays, setWeekdays] = useState<number[]>(activity?.weekdays ?? [1, 2, 3, 4, 5]);
   const [linkedTopicId, setLinkedTopicId] = useState(activity?.linkedTopicId ?? 'none');
+  const [reminder, setReminder] = useState<ReminderOffset>(activity?.reminder ?? 'none');
   const [error, setError] = useState<string | null>(null);
 
   const submit = () => {
     if (!title.trim()) { setError('Please give the activity a name.'); return; }
     const dur = parseInt(duration, 10);
     if (!Number.isFinite(dur) || dur < 5) { setError('Duration must be at least 5 minutes.'); return; }
-    const start = timeToMinutes(startTime);
-    const err = validateSession(start, dur);
+    const err = validateSession(startMinutes, dur);
     if (err) { setError(err); return; }
+    if (recurring === 'weekly' && weekdays.length === 0) {
+      setError('Pick at least one day of the week.');
+      return;
+    }
     const payload = {
       title: title.trim(), categoryId,
-      startMinutes: start, durationMinutes: dur,
+      startMinutes, durationMinutes: dur,
       recurring: recurring as DayActivity['recurring'],
+      weekdays: recurring === 'weekly' ? weekdays : undefined,
       linkedTopicId: linkedTopicId === 'none' ? null : linkedTopicId,
+      reminder,
     };
     if (activity) updateActivity(activity.id, payload);
     else addActivity({ ...payload, date });
@@ -80,28 +88,26 @@ export function ActivityDialog({
               <Select value={categoryId} onValueChange={(v) => setCategoryId(v as ActivityCategoryId)}>
                 <SelectTrigger id="act-cat"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {CATEGORY_KEYS.map((c) => (
-                    <SelectItem key={c} value={c}>{CATEGORY_META[c].label}</SelectItem>
+                  {ALL_CATEGORIES.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="act-recur">Repeats</Label>
-              <Select value={recurring} onValueChange={(v) => setRecurring(v as DayActivity['recurring'])}>
-                <SelectTrigger id="act-recur"><SelectValue /></SelectTrigger>
+              <Label htmlFor="act-reminder">Reminder</Label>
+              <Select value={reminder} onValueChange={(v) => setReminder(v as ReminderOffset)}>
+                <SelectTrigger id="act-reminder"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">Once</SelectItem>
-                  <SelectItem value="daily">Every day</SelectItem>
-                  <SelectItem value="weekday">Weekdays</SelectItem>
-                  <SelectItem value="weekend">Weekends</SelectItem>
+                  {(Object.keys(REMINDER_LABELS) as ReminderOffset[]).map((r) => (
+                    <SelectItem key={r} value={r}>{REMINDER_LABELS[r]}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="act-start">Start time</Label>
-              <Input id="act-start" type="time" value={startTime}
-                onChange={(e) => setStartTime(e.target.value)} />
+              <TimePicker id="act-start" minutes={startMinutes} onChange={setStartMinutes} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="act-dur">Duration (minutes)</Label>
@@ -109,6 +115,37 @@ export function ActivityDialog({
                 onChange={(e) => setDuration(e.target.value)} />
             </div>
           </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="act-recur">Repeats</Label>
+            <Select value={recurring} onValueChange={(v) => setRecurring(v as DayActivity['recurring'])}>
+              <SelectTrigger id="act-recur"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Once</SelectItem>
+                <SelectItem value="daily">Every day</SelectItem>
+                <SelectItem value="weekday">Weekdays</SelectItem>
+                <SelectItem value="weekend">Weekends</SelectItem>
+                <SelectItem value="weekly">Selected days of the week</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {recurring === 'weekly' && (
+            <div className="flex flex-wrap gap-1.5">
+              {WEEKDAY_LABELS.map((label, day) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => setWeekdays((prev) =>
+                    prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day])}
+                  className={cn(
+                    'rounded-md border px-2.5 py-1 text-xs transition-colors',
+                    weekdays.includes(day) ? 'bg-primary text-primary-foreground border-primary' : 'hover:bg-accent'
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="act-topic">Linked topic (optional)</Label>
             <Select value={linkedTopicId} onValueChange={setLinkedTopicId}>
@@ -148,7 +185,7 @@ export function DailyReviewDialog({ date }: { date: string }) {
     reviseTomorrow: existing?.reviseTomorrow ?? '',
   });
 
-  const dayActivities = activities.filter((a) => a.date === date || a.recurring === 'weekday');
+  const dayActivities = activities.filter((a) => activityOccursOn(a, date));
   const missed = dayActivities.filter((a) => !a.completed).length +
     sessions.filter((s) => s.date === date && !s.completed).length;
 
@@ -210,7 +247,7 @@ export function TimelineRow({
 }) {
   const toggleCompleted = useStore((s) => s.toggleActivityCompleted);
   const deleteActivity = useStore((s) => s.deleteActivity);
-  const meta = CATEGORY_META[activity.categoryId];
+  const meta = categoryMeta(activity.categoryId);
 
   return (
     <div
@@ -238,7 +275,7 @@ export function TimelineRow({
           {activity.recurring && activity.recurring !== 'none' && (
             <span className="inline-flex items-center gap-1">
               <CalendarClock className="h-3 w-3" />
-              {activity.recurring === 'weekday' ? 'Weekdays' : activity.recurring === 'weekend' ? 'Weekends' : 'Daily'}
+              {recurrenceLabel(activity)}
             </span>
           )}
           {activity.actualMinutes > 0 && <span>· {fmtMinutes(activity.actualMinutes)} logged</span>}
@@ -263,3 +300,13 @@ export function TimelineRow({
   );
 }
 
+export function recurrenceLabel(a: DayActivity): string {
+  if (a.recurring === 'weekday') return 'Weekdays';
+  if (a.recurring === 'weekend') return 'Weekends';
+  if (a.recurring === 'daily') return 'Daily';
+  if (a.recurring === 'weekly') {
+    const labels = (a.weekdays ?? []).map((d) => WEEKDAY_LABELS[d]);
+    return labels.length ? labels.join(', ') : 'Custom days';
+  }
+  return 'Once';
+}

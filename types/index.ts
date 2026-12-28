@@ -216,6 +216,11 @@ export type ActivityCategoryId =
   | 'python'
   | 'fullstack'
   | 'interview'
+  | 'mock_interview'
+  | 'deep_learning'
+  | 'genai'
+  | 'aptitude'
+  | 'career'
   | 'revision'
   | 'personal'
   | 'break';
@@ -295,19 +300,6 @@ export interface RoadmapDay {
   skipped: boolean;
   exerciseResult: string;
   notes: string;
-}
-
-export interface PlannerSession {
-  id: string;
-  date: string; // yyyy-MM-dd
-  title: string;
-  trackId: TrackId;
-  topicId?: string | null;
-  startMinutes: number;
-  durationMinutes: number;
-  priority: Priority;
-  completed: boolean;
-  actualMinutes: number;
 }
 
 export type NotificationKind =

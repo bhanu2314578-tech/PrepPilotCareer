@@ -11,9 +11,11 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { useStore } from '@/store/useStore';
-import type { PlannerSession, TrackId, Priority } from '@/types';
-import { minutesToTime, todayStr } from '@/lib/analytics';
-import { validateSession, timeToMinutes } from '@/lib/scheduling';
+import { TimePicker } from '@/components/schedule/TimePicker';
+import type { PlannerSession, TrackId, Priority, ReminderOffset } from '@/types';
+import { todayStr } from '@/lib/analytics';
+import { validateSession } from '@/lib/scheduling';
+import { REMINDER_LABELS } from '@/lib/time';
 
 export function SessionDialog({
   session, trigger, defaultDate,
@@ -28,20 +30,21 @@ export function SessionDialog({
   const [title, setTitle] = useState(session?.title ?? '');
   const [trackId, setTrackId] = useState<TrackId>(session?.trackId ?? 'aiml');
   const [date, setDate] = useState(session?.date ?? defaultDate ?? todayStr());
-  const [startTime, setStartTime] = useState(minutesToTime(session?.startMinutes ?? 21 * 60 + 30));
+  const [startMinutes, setStartMinutes] = useState(session?.startMinutes ?? 21 * 60 + 30);
   const [duration, setDuration] = useState(String(session?.durationMinutes ?? 45));
   const [priority, setPriority] = useState<Priority>(session?.priority ?? 'medium');
+  const [reminder, setReminder] = useState<ReminderOffset>(session?.reminder ?? 'none');
   const [error, setError] = useState<string | null>(null);
 
   const submit = () => {
     if (!title.trim()) { setError('Give the session a title.'); return; }
     const dur = parseInt(duration, 10);
     if (!Number.isFinite(dur) || dur < 5) { setError('Duration must be at least 5 minutes.'); return; }
-    const err = validateSession(timeToMinutes(startTime), dur);
+    const err = validateSession(startMinutes, dur);
     if (err) { setError(err); return; }
     const payload = {
       title: title.trim(), trackId, date,
-      startMinutes: timeToMinutes(startTime), durationMinutes: dur, priority,
+      startMinutes, durationMinutes: dur, priority, reminder,
     };
     if (session) updateSession(session.id, payload);
     else addSession(payload);
@@ -89,14 +92,24 @@ export function SessionDialog({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="ps-start">Start time</Label>
-              <Input id="ps-start" type="time" value={startTime}
-                onChange={(e) => setStartTime(e.target.value)} />
+              <TimePicker id="ps-start" minutes={startMinutes} onChange={setStartMinutes} />
             </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="ps-dur">Duration (minutes)</Label>
-            <Input id="ps-dur" type="number" min={5} step={5} value={duration}
-              onChange={(e) => setDuration(e.target.value)} />
+            <div className="space-y-1.5">
+              <Label htmlFor="ps-dur">Duration (minutes)</Label>
+              <Input id="ps-dur" type="number" min={5} step={5} value={duration}
+                onChange={(e) => setDuration(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ps-reminder">Reminder</Label>
+              <Select value={reminder} onValueChange={(v) => setReminder(v as ReminderOffset)}>
+                <SelectTrigger id="ps-reminder"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(REMINDER_LABELS) as ReminderOffset[]).map((r) => (
+                    <SelectItem key={r} value={r}>{REMINDER_LABELS[r]}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
           {error && <p className="text-sm text-destructive">{error}</p>}
           <Button className="w-full" onClick={submit}>{session ? 'Save changes' : 'Add session'}</Button>

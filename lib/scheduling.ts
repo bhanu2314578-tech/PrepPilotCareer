@@ -1,5 +1,6 @@
 import type { AppState, DayActivity, PlannerSession, Priority, TrackId } from '@/types';
 import { addDays, todayStr } from '@/lib/analytics';
+import { activityOccursOn } from '@/lib/time';
 
 export interface ScheduleSuggestion {
   date: string;
@@ -16,7 +17,7 @@ const PRIORITY_WEIGHT: Record<Priority, number> = { high: 0, medium: 1, low: 2 }
 function busyBlocks(state: AppState, date: string): { start: number; end: number }[] {
   const blocks: { start: number; end: number }[] = [];
   for (const a of state.activities) {
-    if (a.date === date || (a.recurring === 'weekday' && isWeekday(date)) || (a.recurring === 'daily')) {
+    if (activityOccursOn(a, date)) {
       if (a.categoryId === 'work' || a.categoryId === 'break' || a.categoryId === 'personal') {
         blocks.push({ start: a.startMinutes, end: a.startMinutes + a.durationMinutes });
       }
@@ -28,11 +29,6 @@ function busyBlocks(state: AppState, date: string): { start: number; end: number
     }
   }
   return blocks.sort((x, y) => x.start - y.start);
-}
-
-function isWeekday(date: string): boolean {
-  const day = new Date(date + 'T00:00:00').getDay();
-  return day >= 1 && day <= 5;
 }
 
 function freeSlots(
