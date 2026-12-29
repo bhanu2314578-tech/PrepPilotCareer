@@ -33,6 +33,7 @@ interface WeekViewProps {
   onResizeItem: (id: string, kind: 'activity' | 'session', durationMinutes: number) => 'conflict' | 'ok';
   onItemClick: (item: WeekItem) => void;
   onSlotClick: (date: string, startMinutes: number) => void;
+  onDropUnscheduled?: (taskId: string, date: string, startMinutes: number) => void;
 }
 
 const HOUR_HEIGHT = 56; // px per hour
@@ -50,7 +51,7 @@ function weekDates(weekStart: string): string[] {
 
 export function WeekView({
   weekStart, items, intervalMinutes = 60,
-  onMoveItem, onResizeItem, onItemClick, onSlotClick,
+  onMoveItem, onResizeItem, onItemClick, onSlotClick, onDropUnscheduled,
 }: WeekViewProps) {
   const profile = useStore((s) => s.profile);
   const time = useCurrentTime();
@@ -114,8 +115,15 @@ export function WeekView({
 
   const handleDrop = (e: React.DragEvent, date: string) => {
     e.preventDefault();
-    if (!drag) return;
+    const unscheduledId = e.dataTransfer.getData('application/x-unscheduled');
     const { startMinutes } = dropAt(e, date);
+    if (unscheduledId && onDropUnscheduled) {
+      onDropUnscheduled(unscheduledId, date, startMinutes);
+      setPreview(null);
+      setDrag(null);
+      return;
+    }
+    if (!drag) return;
     if (drag.mode === 'resize') {
       const duration = Math.max(15, Math.round((drag.width ?? 0) / HOUR_HEIGHT * 60 / SNAP) * SNAP);
       onResizeItem(drag.id, drag.kind, duration);

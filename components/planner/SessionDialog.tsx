@@ -18,11 +18,12 @@ import { validateSession } from '@/lib/scheduling';
 import { REMINDER_LABELS } from '@/lib/time';
 
 export function SessionDialog({
-  session, trigger, defaultDate,
+  session, trigger, defaultDate, defaultStartMinutes,
 }: {
   session?: PlannerSession;
   trigger: React.ReactNode;
   defaultDate?: string;
+  defaultStartMinutes?: number;
 }) {
   const addSession = useStore((s) => s.addPlannerSession);
   const updateSession = useStore((s) => s.updatePlannerSession);
@@ -30,7 +31,7 @@ export function SessionDialog({
   const [title, setTitle] = useState(session?.title ?? '');
   const [trackId, setTrackId] = useState<TrackId>(session?.trackId ?? 'aiml');
   const [date, setDate] = useState(session?.date ?? defaultDate ?? todayStr());
-  const [startMinutes, setStartMinutes] = useState(session?.startMinutes ?? 21 * 60 + 30);
+  const [startMinutes, setStartMinutes] = useState(defaultStartMinutes ?? session?.startMinutes ?? 21 * 60 + 30);
   const [duration, setDuration] = useState(String(session?.durationMinutes ?? 45));
   const [priority, setPriority] = useState<Priority>(session?.priority ?? 'medium');
   const [reminder, setReminder] = useState<ReminderOffset>(session?.reminder ?? 'none');

@@ -1,36 +1,31 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Plus, Sun, Moon, ArrowRightLeft } from 'lucide-react';
+import { Plus, Play, ListPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useStore } from '@/store/useStore';
 import { SectionCard, EmptyState, CATEGORY_META } from '@/components/shared';
 import {
-  ActivityDialog, DailyReviewDialog, TimelineRow,
+  ActivityDialog, DailyReviewDialog, TimelineRow, recurrenceLabel,
 } from '@/components/my-day/ActivityDialog';
+import { UnsavedTaskSidebar } from '@/components/schedule/UnscheduledTaskSidebar';
 import type { DayActivity } from '@/types';
-import { minutesToTime, fmtMinutes, actualMinutesOnDate, todayStr } from '@/lib/analytics';
+import { fmtMinutes, todayStr } from '@/lib/analytics';
+import { activitiesForDate, formatTime12 } from '@/lib/time';
 
 export default function MyDayPage() {
   const state = useStore();
   const activities = useStore((s) => s.activities);
   const updateActivity = useStore((s) => s.updateActivity);
+  const addFocusSession = useStore((s) => s.addFocusSession);
   const [date, setDate] = useState(todayStr());
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
 
-  const isWeekend = [0, 6].includes(new Date(date + 'T00:00:00').getDay());
-
   const dayActivities = useMemo(() => {
-    return activities
-      .filter((a) => {
-        if (a.date === date) return true;
-        if (a.recurring === 'weekday' && !isWeekend && a.date <= date) return true;
-        if (a.recurring === 'weekend' && isWeekend && a.date <= date) return true;
-        return false;
-      })
+    return activitiesForDate(activities, date)
       .sort((a, b) => a.startMinutes - b.startMinutes);
-  }, [activities, date, isWeekend]);
+  }, [activities, date]);
 
   const todayReview = state.dailyReviews.find((r) => r.date === date);
 
@@ -52,10 +47,24 @@ export default function MyDayPage() {
     setDate(d.toISOString().slice(0, 10));
   };
 
+  const studyCategories = ['aiml', 'python', 'fullstack', 'interview', 'revision', 'deep_learning', 'genai', 'mock_interview', 'aptitude'];
   const plannedTotal = dayActivities
-    .filter((a) => ['aiml', 'python', 'fullstack', 'interview', 'revision'].includes(a.categoryId))
+    .filter((a) => studyCategories.includes(a.categoryId))
     .reduce((sum, a) => sum + a.durationMinutes, 0);
   const actualTotal = dayActivities.reduce((sum, a) => sum + a.actualMinutes, 0);
+
+  /** Start a focus block for an activity: logs a focus session once per activity. */
+  const startFocus = (a: DayActivity) => {
+    addFocusSession({
+      date,
+      minutes: a.durationMinutes,
+      linkedTopicId: a.linkedTopicId ?? null,
+      label: a.title,
+      linkedActivityId: a.id,
+      linkedSessionId: null,
+    });
+    if (!a.completed) updateActivity(a.id, { actualMinutes: a.durationMinutes });
+  };
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -94,7 +103,7 @@ export default function MyDayPage() {
       </div>
 
       <SectionCard
-        title={isWeekend ? 'Weekend schedule' : 'Weekday schedule'}
+        title="Schedule"
         action={
           <ActivityDialog date={date} trigger={
             <Button size="sm"><Plus className="h-4 w-4" /> Add activity</Button>
@@ -112,18 +121,33 @@ export default function MyDayPage() {
         ) : (
           <div className="space-y-2">
             {dayActivities.map((a: DayActivity) => (
-              <TimelineRow
-                key={`${a.id}-${a.date}`}
-                activity={a}
-                onDragStart={setDragId}
-                onDropInto={handleDrop}
-                dragOver={dragOverId === a.id}
-                setDragOverId={setDragOverId}
-              />
+              <div key={`${a.id}-${a.date}`} className="space-y-1">
+                <TimelineRow
+                  activity={a}
+                  onDragStart={setDragId}
+                  onDropInto={handleDrop}
+                  dragOver={dragOverId === a.id}
+                  setDragOverId={setDragOverId}
+                />
+                <div className="flex items-center gap-2 pl-12 text-xs text-muted-foreground">
+                  <span>{recurrenceLabel(a)}</span>
+                  {a.reminder && a.reminder !== 'none' && (
+                    <span>· reminder {a.reminder === 'at_start' ? 'at start' : `${a.reminder} min before`}</span>
+                  )}
+                  <button
+                    onClick={() => startFocus(a)}
+                    className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                  >
+                    <Play className="h-3 w-3" /> Log focus ({formatTime12(a.startMinutes).replace(':00', '')})
+                  </button>
+                </div>
+              </div>
             ))}
           </div>
         )}
       </SectionCard>
+
+      <UnsavedTaskSidebar activeDate={date} />
 
       <SectionCard title="Legend">
         <div className="flex flex-wrap gap-2">
