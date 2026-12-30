@@ -11,6 +11,7 @@ import {
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { FocusTimerWidget } from '@/components/FocusTimerWidget';
+import { NotificationBell } from '@/components/layout/NotificationBell';
 
 export const NAV_ITEMS = [
   { href: '/', label: 'Overview', icon: LayoutDashboard },
@@ -110,7 +111,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Menu className="h-5 w-5" />
           </Button>
           <span className="text-sm font-semibold">PrepPilot</span>
+          <span className="ml-auto"><NotificationBell /></span>
         </header>
+        <div className="fixed right-4 top-4 z-30 hidden lg:block">
+          <NotificationBell />
+        </div>
         <main className="flex-1 p-4 md:p-6 lg:p-8">{children}</main>
       </div>
     </div>

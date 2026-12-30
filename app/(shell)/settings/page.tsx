@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Download, Upload, RotateCcw, Trash2, Sun, Moon } from 'lucide-react';
+import { Download, Upload, RotateCcw, Trash2, Sun, Moon, BellRing, ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,6 +15,8 @@ import {
 import { useStore, useTheme } from '@/store/useStore';
 import { exportToJSON, importFromJSON } from '@/lib/storage';
 import { SectionCard } from '@/components/shared';
+import { TimePicker } from '@/components/schedule/TimePicker';
+import { ACTIVE_HOUR_PRESETS, askNotificationPermission } from '@/lib/time';
 
 export default function SettingsPage() {
   const state = useStore();
@@ -51,6 +53,29 @@ export default function SettingsPage() {
   };
 
   const p = state.profile;
+  const [notifPermission, setNotifPermission] = useState<string>(
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'denied'
+  );
+
+  const applyPreset = (key: (typeof ACTIVE_HOUR_PRESETS)[number]['key']) => {
+    const preset = ACTIVE_HOUR_PRESETS.find((x) => x.key === key);
+    if (!preset) return;
+    updateProfile({
+      activeHours: {
+        preset: preset.key,
+        weekdayStart: preset.weekdayStart, weekdayEnd: preset.weekdayEnd,
+        weekendStart: preset.weekendStart, weekendEnd: preset.weekendEnd,
+      },
+    });
+  };
+
+  const enableBrowserNotifications = async () => {
+    const result = await askNotificationPermission();
+    setNotifPermission(result);
+    if (result === 'granted') {
+      updateProfile({ notificationPreferences: { ...p.notificationPreferences, browserNotifications: true } });
+    }
+  };
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -153,6 +178,54 @@ export default function SettingsPage() {
         </div>
       </SectionCard>
 
+      <SectionCard title="Active hours">
+        <p className="mb-3 text-xs text-muted-foreground">
+          The weekly calendar shows these hours. Pick a preset or fine-tune weekday and weekend times separately.
+        </p>
+        <div className="mb-4 flex flex-wrap gap-2">
+          {ACTIVE_HOUR_PRESETS.map((preset) => (
+            <Button key={preset.key} size="sm"
+              variant={p.activeHours.preset === preset.key ? 'default' : 'outline'}
+              onClick={() => applyPreset(preset.key)}>
+              {preset.label}
+            </Button>
+          ))}
+          <Button size="sm"
+            variant={p.activeHours.preset === 'custom' ? 'default' : 'outline'}
+            onClick={() => updateProfile({ activeHours: { ...p.activeHours, preset: 'custom' } })}>
+            Custom
+          </Button>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-3 rounded-lg border p-3">
+            <p className="text-sm font-medium">Weekdays</p>
+            <div className="space-y-1.5">
+              <Label>Start</Label>
+              <TimePicker minutes={p.activeHours.weekdayStart} format={p.timeFormat}
+                onChange={(m) => updateProfile({ activeHours: { ...p.activeHours, weekdayStart: m, preset: 'custom' } })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>End</Label>
+              <TimePicker minutes={p.activeHours.weekdayEnd} format={p.timeFormat}
+                onChange={(m) => updateProfile({ activeHours: { ...p.activeHours, weekdayEnd: m, preset: 'custom' } })} />
+            </div>
+          </div>
+          <div className="space-y-3 rounded-lg border p-3">
+            <p className="text-sm font-medium">Weekends</p>
+            <div className="space-y-1.5">
+              <Label>Start</Label>
+              <TimePicker minutes={p.activeHours.weekendStart} format={p.timeFormat}
+                onChange={(m) => updateProfile({ activeHours: { ...p.activeHours, weekendStart: m, preset: 'custom' } })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>End</Label>
+              <TimePicker minutes={p.activeHours.weekendEnd} format={p.timeFormat}
+                onChange={(m) => updateProfile({ activeHours: { ...p.activeHours, weekendEnd: m, preset: 'custom' } })} />
+            </div>
+          </div>
+        </div>
+      </SectionCard>
+
       <SectionCard title="Appearance and preferences">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -180,6 +253,17 @@ export default function SettingsPage() {
               <SelectContent>
                 <SelectItem value="1">Monday</SelectItem>
                 <SelectItem value="0">Sunday</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="st-timeformat">Time format</Label>
+            <Select value={String(p.timeFormat)}
+              onValueChange={(v) => updateProfile({ timeFormat: Number(v) as 12 | 24 })}>
+              <SelectTrigger id="st-timeformat"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="12">12-hour (AM/PM)</SelectItem>
+                <SelectItem value="24">24-hour</SelectItem>
               </SelectContent>
             </Select>
           </div>
