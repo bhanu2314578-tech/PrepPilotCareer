@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Download, Upload, RotateCcw, Trash2, Sun, Moon, BellRing, ShieldAlert } from 'lucide-react';
+import { Download, Upload, RotateCcw, Trash2, Sun, Moon, BellRing, ShieldAlert, FileSpreadsheet, FileText, CalendarDays, BarChart3 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,6 +17,7 @@ import { exportToJSON, importFromJSON } from '@/lib/storage';
 import { SectionCard } from '@/components/shared';
 import { TimePicker } from '@/components/schedule/TimePicker';
 import { ACTIVE_HOUR_PRESETS, askNotificationPermission } from '@/lib/time';
+import { studyPlanCSV, scheduleCSV, insightsCSV, printProgressReportPDF, downloadCSV } from '@/lib/export';
 
 export default function SettingsPage() {
   const state = useStore();
@@ -331,6 +332,40 @@ export default function SettingsPage() {
             Honest limitation: reminders fire while PrepPilot is open in a tab. Delivering them when the
             tab is fully closed needs a background push service — not available in this offline-first app.
           </p>
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Share and archive progress">
+        <p className="mb-4 text-sm text-muted-foreground">
+          Download your study plan, upcoming schedule or completion log as CSV (opens in Excel/Sheets),
+          or save a formatted progress report as PDF via your browser's print dialog.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => {
+            downloadCSV('preppilot-study-plan.csv', studyPlanCSV(state));
+            setMessage({ kind: 'success', text: 'Study plan downloaded as CSV.' });
+          }}>
+            <FileSpreadsheet className="h-4 w-4" /> Study plan (CSV)
+          </Button>
+          <Button variant="outline" onClick={() => {
+            downloadCSV('preppilot-schedule-30days.csv', scheduleCSV(state, 30));
+            setMessage({ kind: 'success', text: 'Next 30 days of your schedule downloaded as CSV.' });
+          }}>
+            <CalendarDays className="h-4 w-4" /> Schedule next 30 days (CSV)
+          </Button>
+          <Button variant="outline" onClick={() => {
+            downloadCSV('preppilot-completion-28days.csv', insightsCSV(state, 28));
+            setMessage({ kind: 'success', text: 'Completion log for the past 28 days downloaded as CSV.' });
+          }}>
+            <BarChart3 className="h-4 w-4" /> Completion log (CSV)
+          </Button>
+          <Button variant="outline" onClick={() => {
+            const ok = printProgressReportPDF(state, 28);
+            if (!ok) setMessage({ kind: 'error', text: 'The report window was blocked — allow pop-ups for this site and try again.' });
+            else setMessage({ kind: 'success', text: 'Report opened — choose "Save as PDF" in the print dialog.' });
+          }}>
+            <FileText className="h-4 w-4" /> Progress report (PDF)
+          </Button>
         </div>
       </SectionCard>
 
