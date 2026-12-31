@@ -196,3 +196,90 @@ export function masteryDistribution(topics: Topic[]): { mastery: MasteryLevel; c
     count: topics.filter((t) => t.mastery === m).length,
   }));
 }
+
+export interface SchedulingStats {
+  plannedMinutes: number;
+  actualMinutes: number;
+  dailyCompletion: { label: string; percent: number }[];
+  weeklyCompletion: { label: string; percent: number }[];
+  completedCount: number;
+  missedCount: number;
+  rescheduledCount: number;
+}
+
+/**
+ * Scheduling effectiveness over the past `days` days. Planned and actual are
+ * kept distinct: an incomplete session contributes to planned only, and focus
+ * sessions count toward actual (same no-double-counting rules as the dashboard).
+ */
+export function schedulingStats(state: AppState, days = 28): SchedulingStats {
+  const today = todayStr();
+  const from = addDays(today, -days);
+  const dailyCompletion: { label: string; percent: number }[] = [];
+  const weeklyCompletion: { label: string; percent: number }[] = [];
+  let plannedMinutes = 0;
+  let actualMinutes = 0;
+  let completedCount = 0;
+  let missedCount = 0;
+  let rescheduledCount = 0;
+
+  const weekBuckets = new Map<string, { planned: number; actual: number }>();
+
+  for (let i = days - 1; i >= 0; i--) {
+    const date = addDays(today, -i);
+    const dayPlanned = plannedMinutesOnDate(state, date);
+    const dayActual = actualMinutesOnDate(state, date);
+    plannedMinutes += dayPlanned;
+    actualMinutes += dayActual;
+
+    const items = [
+      ...state.activities.filter((a) => a.date === date),
+      ...state.plannerSessions.filter((ps) => ps.date === date),
+    ];
+    for (const it of items) {
+      if (it.completed) completedCount++;
+      else if (date < today) missedCount++;
+    }
+    completedCount += state.focusSessions.filter((f) => f.date === date).length;
+
+    const weekday = new Date(date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' });
+    dailyCompletion.push({
+      label: weekday,
+      percent: dayPlanned > 0 ? Math.min(100, Math.round((dayActual / dayPlanned) * 100)) : dayActual > 0 ? 100 : 0,
+    });
+
+    // ISO week key from the week's Monday
+    const d = new Date(date + 'T00:00:00');
+    const monday = new Date(d);
+    monday.setDate(monday.getDate() - ((d.getDay() + 6) % 7));
+    const weekKey = dateStr(monday);
+    const bucket = weekBuckets.get(weekKey) ?? { planned: 0, actual: 0 };
+    bucket.planned += dayPlanned;
+    bucket.actual += dayActual;
+    weekBuckets.set(weekKey, bucket);
+  }
+
+  const weekKeys = Array.from(weekBuckets.keys());
+  for (let i = 0; i < weekKeys.length; i++) {
+    const key = weekKeys[i];
+    const bucket = weekBuckets.get(key)!;
+    weeklyCompletion.push({
+      label: i === weekKeys.length - 1 ? 'This week' : `${weekKeys.length - 1 - i}w ago`,
+      percent: bucket.planned > 0 ? Math.min(100, Math.round((bucket.actual / bucket.planned) * 100)) : bucket.actual > 0 ? 100 : 0,
+    });
+  }
+
+  for (const ps of state.plannerSessions) {
+    if (ps.rescheduledFrom && ps.date >= from) rescheduledCount++;
+  }
+
+  return {
+    plannedMinutes,
+    actualMinutes,
+    dailyCompletion,
+    weeklyCompletion,
+    completedCount,
+    missedCount,
+    rescheduledCount,
+  };
+}

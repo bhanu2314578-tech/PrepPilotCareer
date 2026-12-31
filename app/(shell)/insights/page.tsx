@@ -10,7 +10,7 @@ import type { TrackId } from '@/types';
 import { SectionCard, CircularProgress, TRACK_META } from '@/components/shared';
 import {
   interviewReadiness, preparationScore, currentStreak, weeklyStudy, monthlyTrend,
-  heatmapData, trackMinutes, masteryDistribution, actualMinutesOnDate, addDays,
+  heatmapData, trackMinutes, masteryDistribution, addDays, schedulingStats,
   todayStr, MASTERY_ORDER,
 } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
@@ -30,6 +30,7 @@ export default function InsightsPage() {
   const months = useMemo(() => monthlyTrend(state), [state]);
   const heat = useMemo(() => heatmapData(state), [state]);
   const tracks = useMemo(() => trackMinutes(state), [state]);
+  const sched = useMemo(() => schedulingStats(state, 28), [state]);
 
   const thisMonthMinutes = useMemo(() => {
     const now = new Date();
@@ -128,6 +129,49 @@ export default function InsightsPage() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
+        <SectionCard title="Planned vs actual study time (last 28 days)">
+          <ResponsiveContainer width="100%" height={240}>
+            <BarChart data={[
+              { name: 'Planned', hours: Math.round((sched.plannedMinutes / 60) * 10) / 10 },
+              { name: 'Actual', hours: Math.round((sched.actualMinutes / 60) * 10) / 10 },
+            ]}>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+              <XAxis dataKey="name" fontSize={11} stroke="hsl(var(--muted-foreground))" />
+              <YAxis fontSize={11} stroke="hsl(var(--muted-foreground))" />
+              <ChartTooltip />
+              <Bar dataKey="hours" fill="hsl(var(--chart-1))" radius={[6, 6, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Planned counts every scheduled activity and session; actual counts what you really logged —
+            incomplete sessions never count as done.
+          </p>
+        </SectionCard>
+
+        <SectionCard title="Daily completion (% of planned)">
+          <ResponsiveContainer width="100%" height={240}>
+            <LineChart data={sched.dailyCompletion}>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+              <XAxis dataKey="label" fontSize={11} stroke="hsl(var(--muted-foreground))" />
+              <YAxis domain={[0, 100]} fontSize={11} stroke="hsl(var(--muted-foreground))" />
+              <ChartTooltip />
+              <Line type="monotone" dataKey="percent" stroke="hsl(var(--chart-4))" strokeWidth={2} dot={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </SectionCard>
+
+        <SectionCard title="Weekly completion (% of planned)">
+          <ResponsiveContainer width="100%" height={240}>
+            <BarChart data={sched.weeklyCompletion}>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+              <XAxis dataKey="label" fontSize={11} stroke="hsl(var(--muted-foreground))" />
+              <YAxis domain={[0, 100]} fontSize={11} stroke="hsl(var(--muted-foreground))" />
+              <ChartTooltip />
+              <Bar dataKey="percent" fill="hsl(var(--chart-2))" radius={[6, 6, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </SectionCard>
+
         <SectionCard title="Weekly study hours">
           <ResponsiveContainer width="100%" height={240}>
             <BarChart data={week}>
@@ -256,6 +300,26 @@ export default function InsightsPage() {
               ))}
             </div>
           )}
+        </SectionCard>
+
+        <SectionCard title="Scheduling record (last 28 days)">
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Completed sessions</span>
+              <span className="font-medium tabular-nums">{sched.completedCount}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Missed (incomplete, past)</span>
+              <span className="font-medium tabular-nums">{sched.missedCount}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Rescheduled sessions</span>
+              <span className="font-medium tabular-nums">{sched.rescheduledCount}</span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Missed sessions are never auto-completed — reschedule them in the planner.
+            </p>
+          </div>
         </SectionCard>
 
         <SectionCard title="Measures — kept separate">

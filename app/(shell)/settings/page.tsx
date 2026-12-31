@@ -273,9 +273,11 @@ export default function SettingsPage() {
       <SectionCard title="Notifications">
         <div className="space-y-3">
           {([
+            ['dailyStudyReminder', 'Daily study reminder'],
             ['dailyRevisionReminder', 'Daily revision reminder'],
             ['mockInterviewReminders', 'Mock interview reminders'],
             ['dailyReviewPrompt', 'Evening daily review prompt'],
+            ['sound', 'Completion sound (short chime)'],
           ] as const).map(([key, label]) => (
             <div key={key} className="flex items-center justify-between">
               <span className="text-sm">{label}</span>
@@ -285,8 +287,49 @@ export default function SettingsPage() {
                 })} />
             </div>
           ))}
-          <p className="text-xs text-muted-foreground">
-            Reminders appear inside the app (for example the revision due list on the Notes page).
+          {p.notificationPreferences.dailyStudyReminder && (
+            <div className="flex items-center justify-between rounded-lg border p-3">
+              <span className="text-sm">Study reminder time</span>
+              <TimePicker
+                minutes={Number(p.notificationPreferences.dailyStudyReminderTime.split(':')[0]) * 60 +
+                  Number(p.notificationPreferences.dailyStudyReminderTime.split(':')[1])}
+                onChange={(m) => updateProfile({
+                  notificationPreferences: {
+                    ...p.notificationPreferences,
+                    dailyStudyReminderTime: `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`,
+                  },
+                })}
+              />
+            </div>
+          )}
+          <div className="rounded-lg border p-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium">Browser notifications</p>
+                <p className="text-xs text-muted-foreground">
+                  {notifPermission === 'granted'
+                    ? 'Permission granted — reminders also pop up outside the tab.'
+                    : notifPermission === 'denied'
+                      ? 'Blocked in this browser. Enable notifications in site settings and retry.'
+                      : 'Opt in below — the browser asks for permission first.'}
+                </p>
+              </div>
+              {notifPermission === 'granted' ? (
+                <Switch checked={p.notificationPreferences.browserNotifications}
+                  onCheckedChange={(v) => updateProfile({
+                    notificationPreferences: { ...p.notificationPreferences, browserNotifications: v },
+                  })} />
+              ) : (
+                <Button size="sm" onClick={enableBrowserNotifications}>
+                  <BellRing className="h-4 w-4" /> Enable
+                </Button>
+              )}
+            </div>
+          </div>
+          <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+            <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            Honest limitation: reminders fire while PrepPilot is open in a tab. Delivering them when the
+            tab is fully closed needs a background push service — not available in this offline-first app.
           </p>
         </div>
       </SectionCard>
